@@ -20,8 +20,7 @@ def order_summary(order: dict[str, Any]) -> dict[str, Any]:
         "customer_email": untrusted.short(order["customer_email"]),
         "status": order["status"],
         "total": money(order["total_cents"]),
-        "total_cents": order["total_cents"],
-        "created_at": order["created_at"],
+        "created_at": order["created_at"][:19],
     }
 
 
@@ -122,11 +121,7 @@ def price_breakdown(price: dict[str, Any]) -> dict[str, Any]:
         "discount": money(price["discount_cents"]),
         "total": money(price["total_cents"]),
         "vat_included": money(price["vat_included_cents"]),
-        "steps": [
-            "line gross = quantity x unit price",
-            "minus line discount (promo code share) = line net",
-            "subtotal = sum of line gross; total = subtotal minus discount",
-        ],
+        "how": "net = quantity x unit price - discount share; total = subtotal - discount",
     }
 
 

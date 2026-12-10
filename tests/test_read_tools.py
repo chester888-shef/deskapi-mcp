@@ -51,7 +51,6 @@ def test_search_result_is_compact_and_formats_money(call, fake):
             "customer_email": "a@example.test",
             "status": "paid",
             "total": "123.45 EUR",
-            "total_cents": 12345,
             "created_at": "2026-01-02T03:04:05",
         }
     ]
@@ -229,7 +228,7 @@ def test_explain_price_shows_each_step(call, fake):
         "90.00 EUR",
     )
     assert data["promo_code"] == "SAVE10" and data["vat_included"] == "15.00 EUR"
-    assert len(data["steps"]) == 3
+    assert "total = subtotal - discount" in data["how"]
 
 
 RESERVATION = {

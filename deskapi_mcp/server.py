@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import functools
+import inspect
 import json
 from collections.abc import Callable
 from typing import Annotated, Literal
@@ -14,6 +16,26 @@ from deskapi_mcp.client import DeskApiClient, DeskApiError
 from deskapi_mcp.guard import LimitReached, RefundGuard
 
 ClientFactory = Callable[[], DeskApiClient]
+
+
+def compact(value) -> str:
+    """JSON without indentation or spaces: the cheapest form for a model to read."""
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+
+
+def json_result(function):
+    """Let a tool return a dict; the agent receives it as compact JSON text."""
+
+    @functools.wraps(function)
+    async def wrapper(*args, **kwargs):
+        return compact(await function(*args, **kwargs))
+
+    wrapper.__signature__ = inspect.signature(function, eval_str=True).replace(
+        return_annotation=str
+    )
+    wrapper.__annotations__ = {**function.__annotations__, "return": str}
+    return wrapper
+
 
 READ_ONLY = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
@@ -51,7 +73,8 @@ def create_server(client_factory: ClientFactory, guard: RefundGuard | None = Non
         except DeskApiError as exc:
             raise ToolError(str(exc)) from None
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(annotations=READ_ONLY, structured_output=False)
+    @json_result
     async def search_orders(
         email: Annotated[str | None, Field(description="Customer e-mail, exact match")] = None,
         order_number: Annotated[str | None, Field(description="Order number, exact match")] = None,
@@ -77,14 +100,16 @@ def create_server(client_factory: ClientFactory, guard: RefundGuard | None = Non
         }
         return formatting.order_page(await fetch("/orders", params))
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(annotations=READ_ONLY, structured_output=False)
+    @json_result
     async def get_order(
         order_id: Annotated[int, Field(ge=1, description="Order id (not the order number)")],
     ) -> dict:
         """Details of one order: items, payments, refunds and the last 5 history entries."""
         return formatting.order_details(await fetch(f"/orders/{order_id}"))
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(annotations=READ_ONLY, structured_output=False)
+    @json_result
     async def get_sales_report(
         date_from: Annotated[str, Field(description="First day, YYYY-MM-DD")],
         date_to: Annotated[str, Field(description="Last day, YYYY-MM-DD, included")],
@@ -93,14 +118,16 @@ def create_server(client_factory: ClientFactory, guard: RefundGuard | None = Non
         params = {"date_from": date_from, "date_to": date_to}
         return formatting.sales_report(await fetch("/reports/sales", params))
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(annotations=READ_ONLY, structured_output=False)
+    @json_result
     async def explain_price(
         order_id: Annotated[int, Field(ge=1, description="Order id (not the order number)")],
     ) -> dict:
         """Price of an order step by step (lines, discount, total, VAT), to explain it."""
         return formatting.price_breakdown(await fetch(f"/orders/{order_id}/price"))
 
-    @server.tool(annotations=READ_ONLY)
+    @server.tool(annotations=READ_ONLY, structured_output=False)
+    @json_result
     async def list_reservations(
         status: Annotated[
             Literal["active", "expired", "confirmed", "released"] | None,
@@ -112,7 +139,8 @@ def create_server(client_factory: ClientFactory, guard: RefundGuard | None = Non
         items = await fetch("/reservations", {"status": status, "limit": limit})
         return formatting.reservations(items, limit)
 
-    @server.tool(annotations=WRITE)
+    @server.tool(annotations=WRITE, structured_output=False)
+    @json_result
     async def resend_receipt(
         order_id: Annotated[int, Field(ge=1, description="Order id (not the order number)")],
     ) -> dict:
@@ -120,7 +148,8 @@ def create_server(client_factory: ClientFactory, guard: RefundGuard | None = Non
         result = await send(f"/orders/{order_id}/resend-receipt")
         return {"status": "sent", "order_id": result["order_id"], "sent_to": result["sent_to"]}
 
-    @server.tool(annotations=WRITE)
+    @server.tool(annotations=WRITE, structured_output=False)
+    @json_result
     async def create_promo_code(
         code: Annotated[str, Field(pattern=r"^[A-Z0-9_-]{3,32}$", description="A-Z, 0-9, _ or -")],
         kind: Annotated[Literal["percent", "fixed"], Field(description="percent or fixed")],
@@ -146,7 +175,8 @@ def create_server(client_factory: ClientFactory, guard: RefundGuard | None = Non
         created = await send("/promo-codes", {"code": code, "kind": kind, "value": value})
         return {"status": "created", "executed": True, "code": created["code"], "discount": what}
 
-    @server.tool(annotations=DESTRUCTIVE)
+    @server.tool(annotations=DESTRUCTIVE, structured_output=False)
+    @json_result
     async def refund_order(
         order_id: Annotated[int, Field(ge=1, description="Order id (not the order number)")],
         reason: Annotated[str, Field(min_length=10, max_length=500, description="Why, in words")],
@@ -214,7 +244,7 @@ def create_server(client_factory: ClientFactory, guard: RefundGuard | None = Non
     )
     async def order_resource(order_id: int) -> str:
         details = formatting.order_details(await fetch(f"/orders/{order_id}"))
-        return json.dumps(details, indent=2, ensure_ascii=False)
+        return compact(details)
 
     @server.resource(
         "deskapi://templates/{name}",
