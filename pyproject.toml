@@ -1,0 +1,24 @@
+[project]
+name = "deskapi-mcp"
+version = "0.1.0"
+description = "MCP server that lets a support team or an agent work with DeskAPI through its REST API"
+requires-python = ">=3.12"
+dependencies = ["mcp>=2.3,<3", "httpx>=0.28"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff"]
+
+[project.scripts]
+deskapi-mcp = "deskapi_mcp.__main__:main"
+
+[tool.setuptools]
+packages = ["deskapi_mcp"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,72 @@
+"""Compact views of DeskAPI objects: only what an agent needs to decide the next step."""
+
+from typing import Any
+
+HISTORY_LIMIT = 5
+
+
+def money(cents: int) -> str:
+    sign = "-" if cents < 0 else ""
+    euros, rest = divmod(abs(cents), 100)
+    return f"{sign}{euros}.{rest:02d} EUR"
+
+
+def order_summary(order: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": order["id"],
+        "number": order["number"],
+        "customer_email": order["customer_email"],
+        "status": order["status"],
+        "total": money(order["total_cents"]),
+        "total_cents": order["total_cents"],
+        "created_at": order["created_at"],
+    }
+
+
+def order_page(page: dict[str, Any]) -> dict[str, Any]:
+    seen = page["page"] * page["page_size"]
+    has_more = seen < page["total"]
+    return {
+        "total": page["total"],
+        "page": page["page"],
+        "page_size": page["page_size"],
+        "has_more": has_more,
+        "next_page": page["page"] + 1 if has_more else None,
+        "orders": [order_summary(o) for o in page["items"]],
+    }
+
+
+def order_details(order: dict[str, Any]) -> dict[str, Any]:
+    history = order.get("history", [])
+    return {
+        **order_summary(order),
+        "customer_name": order["customer_name"],
+        "has_customer_comment": bool(order.get("customer_comment")),
+        "subtotal": money(order["subtotal_cents"]),
+        "discount": money(order["discount_cents"]),
+        "items": [
+            {
+                "id": i["id"],
+                "sku": i["sku"],
+                "name": i["name"],
+                "quantity": i["quantity"],
+                "unit_price": money(i["unit_price_cents"]),
+                "discount": money(i["discount_cents"]),
+                "refunded": i["refund_id"] is not None,
+            }
+            for i in order["items"]
+        ],
+        "payments": [
+            {"id": p["id"], "amount": money(p["amount_cents"]), "status": p["status"]}
+            for p in order["payments"]
+        ],
+        "refunds": [
+            {"id": r["id"], "amount": money(r["amount_cents"]), "reason": r["reason"]}
+            for r in order["refunds"]
+        ],
+        "history": [
+            {"action": h["action"], "channel": h["channel"], "at": h["created_at"]}
+            for h in history[-HISTORY_LIMIT:]
+        ],
+        "history_omitted": max(0, len(history) - HISTORY_LIMIT),
+    }
