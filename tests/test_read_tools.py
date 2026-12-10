@@ -163,9 +163,107 @@ def test_missing_token_is_reported_before_any_request():
         asyncio.run(server.call_tool("get_order", {"order_id": 1}))
 
 
-def test_both_tools_are_marked_read_only(server):
+REPORT = {
+    "date_from": "2026-01-01",
+    "date_to": "2026-01-31",
+    "orders_count": 3,
+    "gross_cents": 100000,
+    "discount_cents": 5000,
+    "refunds_cents": 2500,
+    "net_cents": 92500,
+    "duplicate_charge_returns_cents": 1000,
+}
+
+
+def test_sales_report_formats_money_and_passes_dates(call, fake):
+    fake.responses["/reports/sales"] = httpx.Response(200, json=REPORT)
+    data = payload(call("get_sales_report", date_from="2026-01-01", date_to="2026-01-31"))
+    assert dict(fake.requests[0].url.params) == {"date_from": "2026-01-01", "date_to": "2026-01-31"}
+    assert (data["gross"], data["refunds"], data["net"]) == (
+        "1000.00 EUR",
+        "25.00 EUR",
+        "925.00 EUR",
+    )
+    assert data["period"] == "2026-01-01..2026-01-31"
+
+
+def test_sales_report_bad_date_is_explained(call, fake):
+    fake.responses["/reports/sales"] = httpx.Response(
+        422, json={"detail": [{"loc": ["query", "date_to"], "msg": "invalid date"}]}
+    )
+    with pytest.raises(ToolError, match="date_to: invalid date"):
+        call("get_sales_report", date_from="2026-01-01", date_to="soon")
+
+
+PRICE = {
+    "order_id": 7,
+    "lines": [
+        {
+            "item_id": 1,
+            "name": "Desk",
+            "quantity": 2,
+            "unit_price_cents": 5000,
+            "gross_cents": 10000,
+            "discount_cents": 1000,
+            "net_cents": 9000,
+        }
+    ],
+    "subtotal_cents": 10000,
+    "promo_code": "SAVE10",
+    "discount_cents": 1000,
+    "total_cents": 9000,
+    "vat_included_cents": 1500,
+}
+
+
+def test_explain_price_shows_each_step(call, fake):
+    fake.responses["/orders/7/price"] = httpx.Response(200, json=PRICE)
+    data = payload(call("explain_price", order_id=7))
+    assert data["lines"][0]["gross"] == "100.00 EUR"
+    assert data["lines"][0]["net"] == "90.00 EUR"
+    assert (data["subtotal"], data["discount"], data["total"]) == (
+        "100.00 EUR",
+        "10.00 EUR",
+        "90.00 EUR",
+    )
+    assert data["promo_code"] == "SAVE10" and data["vat_included"] == "15.00 EUR"
+    assert len(data["steps"]) == 3
+
+
+RESERVATION = {
+    "id": 1,
+    "order_id": None,
+    "sku": "SKU-1",
+    "quantity": 2,
+    "status": "expired",
+    "expires_at": "2026-01-01T00:00:00Z",
+}
+
+
+def test_list_reservations_filters_and_flags_possible_truncation(call, fake):
+    fake.responses["/reservations"] = httpx.Response(200, json=[RESERVATION, RESERVATION])
+    data = payload(call("list_reservations", status="expired", limit=2))
+    assert dict(fake.requests[0].url.params) == {"status": "expired", "limit": "2"}
+    assert data["count"] == 2 and data["may_have_more"] is True
+    assert data["reservations"][0]["status"] == "expired"
+
+
+def test_list_reservations_rejects_unknown_status_and_big_limit(call, fake):
+    for arguments in ({"status": "lost"}, {"limit": 500}):
+        with pytest.raises(ToolError):
+            call("list_reservations", **arguments)
+    assert fake.requests == []
+
+
+def test_all_read_tools_are_marked_read_only(server):
     tools = asyncio.run(server.list_tools())
-    assert {t.name for t in tools} == {"search_orders", "get_order"}
+    assert {t.name for t in tools} == {
+        "search_orders",
+        "get_order",
+        "get_sales_report",
+        "explain_price",
+        "list_reservations",
+    }
     for tool in tools:
         assert tool.annotations.read_only_hint is True
         assert tool.annotations.destructive_hint is False

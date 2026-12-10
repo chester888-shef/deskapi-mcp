@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -65,5 +65,33 @@ def create_server(client_factory: ClientFactory) -> MCPServer:
     ) -> dict:
         """Details of one order: items, payments, refunds and the last 5 history entries."""
         return formatting.order_details(await fetch(f"/orders/{order_id}"))
+
+    @server.tool(annotations=READ_ONLY)
+    async def get_sales_report(
+        date_from: Annotated[str, Field(description="First day, YYYY-MM-DD")],
+        date_to: Annotated[str, Field(description="Last day, YYYY-MM-DD, included")],
+    ) -> dict:
+        """Sales totals for a period: orders, gross, discounts, refunds and net, in EUR."""
+        params = {"date_from": date_from, "date_to": date_to}
+        return formatting.sales_report(await fetch("/reports/sales", params))
+
+    @server.tool(annotations=READ_ONLY)
+    async def explain_price(
+        order_id: Annotated[int, Field(ge=1, description="Order id (not the order number)")],
+    ) -> dict:
+        """Price of an order step by step (lines, discount, total, VAT), to explain it."""
+        return formatting.price_breakdown(await fetch(f"/orders/{order_id}/price"))
+
+    @server.tool(annotations=READ_ONLY)
+    async def list_reservations(
+        status: Annotated[
+            Literal["active", "expired", "confirmed", "released"] | None,
+            Field(description="Only reservations in this state"),
+        ] = None,
+        limit: Annotated[int, Field(ge=1, le=50, description="How many, newest first")] = 20,
+    ) -> dict:
+        """Temporary stock reservations, newest first. may_have_more is true when limit was hit."""
+        items = await fetch("/reservations", {"status": status, "limit": limit})
+        return formatting.reservations(items, limit)
 
     return server

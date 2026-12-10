@@ -4,7 +4,7 @@ MCP-сервер, через який support-команда або агент �
 (не напряму з БД). Права ролей перевіряє DeskAPI, сервер їх не обходить.
 
 ## Статус
-Зроблено: `search_orders`, `get_order` (stdio). Далі: решта tools, resources, prompts,
+Зроблено (stdio, лише читання): `search_orders`, `get_order`, `get_sales_report`, `explain_price`, `list_reservations`. Далі: решта tools, resources, prompts,
 Streamable HTTP, захист від prompt injection, Dockerfile, Inspector.
 
 ## Запуск (stdio)

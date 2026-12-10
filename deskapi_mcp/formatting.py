@@ -70,3 +70,62 @@ def order_details(order: dict[str, Any]) -> dict[str, Any]:
         ],
         "history_omitted": max(0, len(history) - HISTORY_LIMIT),
     }
+
+
+def sales_report(report: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "period": f"{report['date_from']}..{report['date_to']}",
+        "orders_count": report["orders_count"],
+        "gross": money(report["gross_cents"]),
+        "discounts": money(report["discount_cents"]),
+        "refunds": money(report["refunds_cents"]),
+        "duplicate_charge_returns": money(report["duplicate_charge_returns_cents"]),
+        "net": money(report["net_cents"]),
+        "note": "Only orders with a captured payment are counted.",
+    }
+
+
+def price_breakdown(price: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "order_id": price["order_id"],
+        "lines": [
+            {
+                "item_id": line["item_id"],
+                "name": line["name"],
+                "quantity": line["quantity"],
+                "unit_price": money(line["unit_price_cents"]),
+                "gross": money(line["gross_cents"]),
+                "discount": money(line["discount_cents"]),
+                "net": money(line["net_cents"]),
+            }
+            for line in price["lines"]
+        ],
+        "subtotal": money(price["subtotal_cents"]),
+        "promo_code": price["promo_code"],
+        "discount": money(price["discount_cents"]),
+        "total": money(price["total_cents"]),
+        "vat_included": money(price["vat_included_cents"]),
+        "steps": [
+            "line gross = quantity x unit price",
+            "minus line discount (promo code share) = line net",
+            "subtotal = sum of line gross; total = subtotal minus discount",
+        ],
+    }
+
+
+def reservations(items: list[dict[str, Any]], limit: int) -> dict[str, Any]:
+    return {
+        "count": len(items),
+        "may_have_more": len(items) == limit,
+        "reservations": [
+            {
+                "id": r["id"],
+                "order_id": r["order_id"],
+                "sku": r["sku"],
+                "quantity": r["quantity"],
+                "status": r["status"],
+                "expires_at": r["expires_at"],
+            }
+            for r in items
+        ],
+    }
