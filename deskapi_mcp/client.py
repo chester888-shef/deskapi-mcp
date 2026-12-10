@@ -6,6 +6,7 @@ never decides who may do what: DeskAPI does, and its refusal is passed on as a r
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 import httpx
@@ -70,9 +71,12 @@ class DeskApiClient:
                 "Authorization: Bearer header (HTTP)."
             )
         self._base_url = base_url
+        # Not the token itself: a stable label to count one user's actions without keeping secrets.
+        self.user_key = hashlib.sha256(token.encode()).hexdigest()[:16]
         self._http = httpx.AsyncClient(
             base_url=base_url,
-            headers={"Authorization": f"Bearer {token}"},
+            # The mark only labels the audit log "via MCP"; DeskAPI does not trust it for rights.
+            headers={"Authorization": f"Bearer {token}", "X-Client-Channel": "mcp"},
             transport=transport,
             timeout=timeout,
         )
@@ -85,8 +89,14 @@ class DeskApiClient:
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         params = {k: v for k, v in (params or {}).items() if v is not None}
+        return await self._send("GET", path, params=params)
+
+    async def post(self, path: str, body: dict[str, Any] | None = None) -> Any:
+        return await self._send("POST", path, json=body or {})
+
+    async def _send(self, method: str, path: str, **options: Any) -> Any:
         try:
-            response = await self._http.get(path, params=params)
+            response = await self._http.request(method, path, **options)
         except httpx.HTTPError as exc:
             raise DeskApiError(
                 f"DeskAPI is not reachable at {self._base_url} ({type(exc).__name__}). "

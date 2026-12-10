@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from deskapi_mcp.client import DeskApiClient
+from deskapi_mcp.guard import RefundGuard
 from deskapi_mcp.server import create_server
 
 BASE = "http://deskapi.test"
@@ -14,11 +15,14 @@ class FakeDeskApi:
 
     def __init__(self):
         self.requests: list[httpx.Request] = []
-        self.responses: dict[str, httpx.Response | Exception] = {}
+        self.responses: dict = {}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        outcome = self.responses.get(request.url.path)
+        outcome = self.responses.get(f"{request.method} {request.url.path}")
+        outcome = outcome or self.responses.get(request.url.path)
+        if callable(outcome):
+            outcome = outcome(request)
         if outcome is None:
             return httpx.Response(404, json={"detail": "Not found"})
         if isinstance(outcome, Exception):
@@ -32,9 +36,16 @@ def fake():
 
 
 @pytest.fixture
-def server(fake):
+def guard():
+    return RefundGuard(max_count=3, max_cents=500_00)
+
+
+@pytest.fixture
+def server(fake, guard):
     transport = httpx.MockTransport(fake.handler)
-    return create_server(lambda: DeskApiClient(BASE, "test-token-value", transport=transport))
+    return create_server(
+        lambda: DeskApiClient(BASE, "test-token-value", transport=transport), guard=guard
+    )
 
 
 @pytest.fixture

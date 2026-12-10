@@ -255,15 +255,17 @@ def test_list_reservations_rejects_unknown_status_and_big_limit(call, fake):
     assert fake.requests == []
 
 
-def test_all_read_tools_are_marked_read_only(server):
-    tools = asyncio.run(server.list_tools())
-    assert {t.name for t in tools} == {
-        "search_orders",
-        "get_order",
-        "get_sales_report",
-        "explain_price",
-        "list_reservations",
-    }
-    for tool in tools:
-        assert tool.annotations.read_only_hint is True
-        assert tool.annotations.destructive_hint is False
+READ_TOOLS = {
+    "search_orders",
+    "get_order",
+    "get_sales_report",
+    "explain_price",
+    "list_reservations",
+}
+
+
+def test_read_tools_are_marked_read_only(server):
+    tools = {t.name: t for t in asyncio.run(server.list_tools())}
+    for name in READ_TOOLS:
+        assert tools[name].annotations.read_only_hint is True
+        assert tools[name].annotations.destructive_hint is False

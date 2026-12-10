@@ -4,8 +4,18 @@ MCP-сервер, через який support-команда або агент �
 (не напряму з БД). Права ролей перевіряє DeskAPI, сервер їх не обходить.
 
 ## Статус
-Зроблено (stdio, лише читання): `search_orders`, `get_order`, `get_sales_report`, `explain_price`, `list_reservations`. Далі: решта tools, resources, prompts,
-Streamable HTTP, захист від prompt injection, Dockerfile, Inspector.
+Усі 8 tools готові (stdio): `search_orders`, `get_order`, `get_sales_report`, `explain_price`,
+`list_reservations`, `resend_receipt`, `create_promo_code`, `refund_order`.
+Далі: resources, prompts, видимість tools за роллю, маркування недовірених даних,
+Streamable HTTP, Dockerfile, Inspector, `.mcp.json`.
+
+## Запобіжники для `refund_order`
+1. Без `confirm` повернення **не виконується**: лише точна сума від DeskAPI (`dry_run`).
+2. `confirm=true` потребує `expected_amount_cents` із прев'ю. Якщо сума змінилась, відмова.
+3. Ліміт на користувача: 5 повернень і 500 EUR за годину (`DESKAPI_MCP_MAX_REFUNDS`,
+   `DESKAPI_MCP_MAX_REFUND_EUR`). Лічильник у пам'яті процесу й скидається при перезапуску.
+4. Права й ліміт support 200 EUR на замовлення перевіряє DeskAPI, не цей сервер.
+5. Кожен запит має заголовок `X-Client-Channel: mcp`, тож в audit log дія позначена «mcp».
 
 ## Запуск (stdio)
 ```sh

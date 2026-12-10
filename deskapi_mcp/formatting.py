@@ -129,3 +129,32 @@ def reservations(items: list[dict[str, Any]], limit: int) -> dict[str, Any]:
             for r in items
         ],
     }
+
+
+def refund_preview(result: dict[str, Any], order_id: int) -> dict[str, Any]:
+    return {
+        "status": "preview",
+        "executed": False,
+        "order_id": order_id,
+        "amount": money(result["amount_cents"]),
+        "amount_cents": result["amount_cents"],
+        "refundable_left_after": money(result["remaining_cents"]),
+        "order_status_after": result["order_status"],
+        "next_step": (
+            "Nothing was refunded. Show this to the user and ask for approval. If they approve, "
+            f"call refund_order again with the same arguments, confirm=true and "
+            f"expected_amount_cents={result['amount_cents']}."
+        ),
+    }
+
+
+def refund_done(result: dict[str, Any], order_id: int) -> dict[str, Any]:
+    return {
+        "status": "refunded",
+        "executed": True,
+        "order_id": order_id,
+        "refund_id": result["refund_id"],
+        "amount": money(result["amount_cents"]),
+        "refundable_left": money(result["remaining_cents"]),
+        "order_status": result["order_status"],
+    }

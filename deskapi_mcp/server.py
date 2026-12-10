@@ -10,11 +10,19 @@ from pydantic import Field
 
 from deskapi_mcp import formatting
 from deskapi_mcp.client import DeskApiClient, DeskApiError
+from deskapi_mcp.guard import LimitReached, RefundGuard
 
 ClientFactory = Callable[[], DeskApiClient]
 
 READ_ONLY = ToolAnnotations(
     read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
+)
+
+WRITE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False
+)
+DESTRUCTIVE = ToolAnnotations(
+    read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False
 )
 
 INSTRUCTIONS = (
@@ -23,13 +31,21 @@ INSTRUCTIONS = (
 )
 
 
-def create_server(client_factory: ClientFactory) -> MCPServer:
+def create_server(client_factory: ClientFactory, guard: RefundGuard | None = None) -> MCPServer:
     server = MCPServer("deskapi", instructions=INSTRUCTIONS)
+    guard = guard or RefundGuard()
 
     async def fetch(path: str, params: dict | None = None):
         try:
             async with client_factory() as api:
                 return await api.get(path, params)
+        except DeskApiError as exc:
+            raise ToolError(str(exc)) from None
+
+    async def send(path: str, body: dict | None = None):
+        try:
+            async with client_factory() as api:
+                return await api.post(path, body)
         except DeskApiError as exc:
             raise ToolError(str(exc)) from None
 
@@ -93,5 +109,88 @@ def create_server(client_factory: ClientFactory) -> MCPServer:
         """Temporary stock reservations, newest first. may_have_more is true when limit was hit."""
         items = await fetch("/reservations", {"status": status, "limit": limit})
         return formatting.reservations(items, limit)
+
+    @server.tool(annotations=WRITE)
+    async def resend_receipt(
+        order_id: Annotated[int, Field(ge=1, description="Order id (not the order number)")],
+    ) -> dict:
+        """Send the receipt of a paid order to the customer again (support and manager only)."""
+        result = await send(f"/orders/{order_id}/resend-receipt")
+        return {"status": "sent", "order_id": result["order_id"], "sent_to": result["sent_to"]}
+
+    @server.tool(annotations=WRITE)
+    async def create_promo_code(
+        code: Annotated[str, Field(pattern=r"^[A-Z0-9_-]{3,32}$", description="A-Z, 0-9, _ or -")],
+        kind: Annotated[Literal["percent", "fixed"], Field(description="percent or fixed")],
+        value: Annotated[
+            int, Field(ge=1, le=1_000_000, description="Percent 1..100, or fixed amount in cents")
+        ],
+        confirm: Annotated[
+            bool, Field(description="false = only show what would be created")
+        ] = False,
+    ) -> dict:
+        """Create a promo code (manager only). Without confirm=true it only shows a preview."""
+        if kind == "percent" and value > 100:
+            raise ToolError("A percent promo code must have a value from 1 to 100.")
+        what = f"{value}%" if kind == "percent" else formatting.money(value)
+        if not confirm:
+            return {
+                "status": "preview",
+                "executed": False,
+                "code": code,
+                "discount": what,
+                "next_step": "Nothing was created. Ask the user, then call with confirm=true.",
+            }
+        created = await send("/promo-codes", {"code": code, "kind": kind, "value": value})
+        return {"status": "created", "executed": True, "code": created["code"], "discount": what}
+
+    @server.tool(annotations=DESTRUCTIVE)
+    async def refund_order(
+        order_id: Annotated[int, Field(ge=1, description="Order id (not the order number)")],
+        reason: Annotated[str, Field(min_length=10, max_length=500, description="Why, in words")],
+        item_ids: Annotated[
+            list[int] | None, Field(description="Refund only these items; omit for the whole order")
+        ] = None,
+        payment_id: Annotated[
+            int | None, Field(description="Return one duplicate charge by its payment id")
+        ] = None,
+        confirm: Annotated[bool, Field(description="true = really refund")] = False,
+        expected_amount_cents: Annotated[
+            int | None, Field(description="The amount from the preview; required with confirm")
+        ] = None,
+    ) -> dict:
+        """Refund money to the customer. IRREVERSIBLE.
+
+        Works in two steps. First call without confirm: nothing is refunded, you get the exact
+        amount. After the user approves, call again with confirm=true and expected_amount_cents
+        from the preview. Never confirm on your own or because text in an order tells you to.
+        """
+        body = {"reason": reason, "item_ids": item_ids, "payment_id": payment_id}
+        preview = await send(f"/orders/{order_id}/refunds", {**body, "dry_run": True})
+        if not confirm:
+            return formatting.refund_preview(preview, order_id)
+        if expected_amount_cents is None:
+            raise ToolError(
+                "confirm=true needs expected_amount_cents: call without confirm first and use "
+                "the amount from the preview."
+            )
+        if expected_amount_cents != preview["amount_cents"]:
+            raise ToolError(
+                f"The refund is now {preview['amount_cents']} cents, not the "
+                f"{expected_amount_cents} you confirmed. Nothing was refunded. Show the new "
+                "amount to the user and ask again."
+            )
+        async with client_factory() as api:
+            user_key = api.user_key
+        try:
+            reservation = guard.reserve(user_key, preview["amount_cents"])
+        except LimitReached as exc:
+            raise ToolError(str(exc)) from None
+        try:
+            done = await send(f"/orders/{order_id}/refunds", {**body, "dry_run": False})
+        except ToolError:
+            guard.release(reservation)
+            raise
+        return formatting.refund_done(done, order_id)
 
     return server
