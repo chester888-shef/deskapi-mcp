@@ -17,3 +17,9 @@ def refund_guard_settings() -> dict:
         "max_count": int(os.environ.get("DESKAPI_MCP_MAX_REFUNDS", "5")),
         "max_cents": int(float(os.environ.get("DESKAPI_MCP_MAX_REFUND_EUR", "500")) * 100),
     }
+
+
+def allowed_hosts() -> list[str]:
+    """Host header values the HTTP server accepts (protection against DNS rebinding)."""
+    raw = os.environ.get("DESKAPI_MCP_ALLOWED_HOSTS", "localhost:*,127.0.0.1:*")
+    return [h.strip() for h in raw.split(",") if h.strip()]

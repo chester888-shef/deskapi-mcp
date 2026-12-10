@@ -10,7 +10,7 @@ MCP-сервер, через який support-команда або агент �
 а не захист: кожен виклик іде з токеном користувача, і права перевіряє DeskAPI.
 Resources: `deskapi://policies/refunds`, `deskapi://orders/{id}`, `deskapi://templates/{name}`.
 Prompts: `investigate_double_charge`, `weekly_report`, `explain_price_to_customer`.
-Далі: Streamable HTTP, Dockerfile, Inspector, `.mcp.json`.
+Streamable HTTP і Dockerfile готові. Далі: Inspector, `.mcp.json`, вимірювання розміру відповідей.
 
 ## Запобіжники для `refund_order`
 1. Без `confirm` повернення **не виконується**: лише точна сума від DeskAPI (`dry_run`).
@@ -44,6 +44,16 @@ python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 DESKAPI_URL=http://localhost:8010 DESKAPI_TOKEN=<токен користувача> .venv/bin/python -m deskapi_mcp
 ```
 Токен у кожного користувача свій. Сервер не зберігає його між запитами.
+
+## Запуск (Streamable HTTP, Docker)
+```sh
+docker compose up -d --build --wait      # слухає 127.0.0.1:8090, DeskAPI очікує на хості :8010
+```
+Кожен клієнт надсилає **власний** токен DeskAPI в `Authorization: Bearer ...`. Запит без токена
+отримує 401 ще до MCP, невірний токен відхиляє DeskAPI. Сервер не має власного токена й не
+використовує його як запасний. `/health` відкритий для перевірки Docker. Сервер без сесій
+(`stateless`), тож будь-яка репліка відповідає на будь-який запит. Дозволені значення заголовка
+`Host` задаються `DESKAPI_MCP_ALLOWED_HOSTS` (захист від DNS rebinding).
 
 ## Тести
 ```sh

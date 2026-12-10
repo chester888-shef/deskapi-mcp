@@ -1,0 +1,13 @@
+# Remote (Streamable HTTP) server. DeskAPI must already be running; by default the server
+# reaches it on the host at port 8010 (see DESKAPI_URL).
+services:
+  deskapi-mcp:
+    build: .
+    environment:
+      DESKAPI_URL: ${DESKAPI_URL:-http://host.docker.internal:8010}
+      DESKAPI_MCP_ALLOWED_HOSTS: ${DESKAPI_MCP_ALLOWED_HOSTS:-localhost:*,127.0.0.1:*}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8090:8080"
+    restart: unless-stopped
