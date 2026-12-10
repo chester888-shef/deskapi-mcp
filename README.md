@@ -10,7 +10,7 @@ MCP-сервер, через який support-команда або агент �
 а не захист: кожен виклик іде з токеном користувача, і права перевіряє DeskAPI.
 Resources: `deskapi://policies/refunds`, `deskapi://orders/{id}`, `deskapi://templates/{name}`.
 Prompts: `investigate_double_charge`, `weekly_report`, `explain_price_to_customer`.
-Streamable HTTP, Dockerfile, вимірювання розміру відповідей ([docs/response-sizes-analysis.md](docs/response-sizes-analysis.md)) і `.mcp.json` (у репо DeskAPI) готові. Далі: Inspector зі скріншотами.
+Streamable HTTP, Dockerfile, вимірювання розміру відповідей ([docs/response-sizes-analysis.md](docs/response-sizes-analysis.md)) і `.mcp.json` (у репо DeskAPI) готові. Скріншоти MCP Inspector лежать у `docs/` (`inspector-*.png`).
 
 ## Запобіжники для `refund_order`
 1. Без `confirm` повернення **не виконується**: лише точна сума від DeskAPI (`dry_run`).
