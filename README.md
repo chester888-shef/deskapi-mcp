@@ -6,8 +6,11 @@ MCP-сервер, через який support-команда або агент �
 ## Статус
 Усі 8 tools готові (stdio): `search_orders`, `get_order`, `get_sales_report`, `explain_price`,
 `list_reservations`, `resend_receipt`, `create_promo_code`, `refund_order`.
-Далі: resources, prompts, видимість tools за роллю, маркування недовірених даних,
-Streamable HTTP, Dockerfile, Inspector, `.mcp.json`.
+Видимість за роллю: analyst бачить 5 tools, support 7, manager 8. Це зручність (економія токенів),
+а не захист: кожен виклик іде з токеном користувача, і права перевіряє DeskAPI.
+Resources: `deskapi://policies/refunds`, `deskapi://orders/{id}`, `deskapi://templates/{name}`.
+Prompts: `investigate_double_charge`, `weekly_report`, `explain_price_to_customer`.
+Далі: маркування недовірених даних, Streamable HTTP, Dockerfile, Inspector, `.mcp.json`.
 
 ## Запобіжники для `refund_order`
 1. Без `confirm` повернення **не виконується**: лише точна сума від DeskAPI (`dry_run`).
