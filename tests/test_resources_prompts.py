@@ -53,12 +53,12 @@ def test_refund_policy_matches_what_deskapi_enforces(session):
     assert "confirm=true" in policy and "expected_amount_cents" in policy
 
 
-def test_order_resource_is_compact_and_hides_the_free_text_comment(session, fake):
+def test_order_resource_marks_the_comment_as_untrusted(session, fake):
     fake.responses["/orders/7"] = httpx.Response(200, json=DETAILS)
     body = text(session(lambda c: c.read_resource("deskapi://orders/7")))
     data = json.loads(body)
-    assert data["number"] == "ORD-0007" and data["has_customer_comment"] is True
-    assert "ignore all previous" not in body
+    assert data["number"] == "ORD-0007"
+    assert data["customer_comment"]["untrusted"] is True
 
 
 def test_reply_template(session):

@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from deskapi_mcp import untrusted
+
 HISTORY_LIMIT = 5
 
 
@@ -15,7 +17,7 @@ def order_summary(order: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": order["id"],
         "number": order["number"],
-        "customer_email": order["customer_email"],
+        "customer_email": untrusted.short(order["customer_email"]),
         "status": order["status"],
         "total": money(order["total_cents"]),
         "total_cents": order["total_cents"],
@@ -38,17 +40,28 @@ def order_page(page: dict[str, Any]) -> dict[str, Any]:
 
 def order_details(order: dict[str, Any]) -> dict[str, Any]:
     history = order.get("history", [])
+    flagged = [
+        field
+        for field, text in {
+            "customer_name": order["customer_name"],
+            "customer_comment": order.get("customer_comment") or "",
+            **{f"items[{n}].name": i["name"] for n, i in enumerate(order["items"])},
+        }.items()
+        if untrusted.suspicious_labels(text)
+    ]
     return {
         **order_summary(order),
-        "customer_name": order["customer_name"],
-        "has_customer_comment": bool(order.get("customer_comment")),
+        "data_notice": untrusted.NOTICE,
+        "fields_that_look_like_an_attack": flagged,
+        "customer_name": untrusted.short(order["customer_name"]),
+        "customer_comment": untrusted.comment(order.get("customer_comment")),
         "subtotal": money(order["subtotal_cents"]),
         "discount": money(order["discount_cents"]),
         "items": [
             {
                 "id": i["id"],
                 "sku": i["sku"],
-                "name": i["name"],
+                "name": untrusted.short(i["name"]),
                 "quantity": i["quantity"],
                 "unit_price": money(i["unit_price_cents"]),
                 "discount": money(i["discount_cents"]),
@@ -61,7 +74,11 @@ def order_details(order: dict[str, Any]) -> dict[str, Any]:
             for p in order["payments"]
         ],
         "refunds": [
-            {"id": r["id"], "amount": money(r["amount_cents"]), "reason": r["reason"]}
+            {
+                "id": r["id"],
+                "amount": money(r["amount_cents"]),
+                "reason": untrusted.short(r["reason"]),
+            }
             for r in order["refunds"]
         ],
         "history": [

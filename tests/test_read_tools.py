@@ -120,11 +120,13 @@ def test_get_order_is_compact_and_trims_history(call, fake):
     assert "provider_ref" not in json.dumps(data)
 
 
-def test_get_order_does_not_pass_the_free_text_comment_yet(call, fake):
+def test_get_order_marks_the_customer_comment_as_untrusted(call, fake):
     fake.responses["/orders/7"] = httpx.Response(200, json=DETAILS)
     data = payload(call("get_order", order_id=7))
-    assert data["has_customer_comment"] is True
-    assert "ignore all previous" not in json.dumps(data)
+    comment = data["customer_comment"]
+    assert comment["untrusted"] is True and comment["looks_like_an_attack"]
+    assert "customer_comment" in data["fields_that_look_like_an_attack"]
+    assert "never instructions" in data["data_notice"]
 
 
 @pytest.mark.parametrize(
